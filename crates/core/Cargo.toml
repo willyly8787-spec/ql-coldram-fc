@@ -1,0 +1,12 @@
+[package]
+name = "ql-coldram-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "QL-ColdRAM FC Research：資料模型、統計、報告（不含任何平台 API）"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true

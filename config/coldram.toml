@@ -1,0 +1,55 @@
+# QL-ColdRAM FC Research 設定檔
+# 不指定 --config 時，程式使用與本檔相同的內建預設值。
+
+# 只允許 FC26 與 FC27。執行檔名稱比對不分大小寫。
+[[games]]
+title = "FC26"
+exe = ["FC26.exe"]
+
+# FC27.exe 的檔名來自 EA 官方論壇的玩家回報，尚未由本專案實機確認。
+# 若工作管理員顯示的名稱不同，請改這裡。
+[[games]]
+title = "FC27"
+exe = ["FC27.exe"]
+
+[monitor]
+out_dir = "runs"
+# 偵測到遊戲之前保留幾秒的系統背景樣本
+pre_seconds = 30
+# 遊戲結束後繼續記錄幾秒，用來觀察系統記憶體回復情形
+post_seconds = 60
+# 無法由行程查出遊戲所在磁碟時才需要填，例如 "D:"
+game_drive = ""
+
+# 場景標記：監測中按 Ctrl+Alt+數字，或在主控台輸入數字後按 Enter。
+[[scenes]]
+key = 1
+label = "主選單"
+
+[[scenes]]
+key = 2
+label = "載入中"
+
+[[scenes]]
+key = 3
+label = "比賽中"
+
+[[scenes]]
+key = 4
+label = "賽後結算"
+
+[[scenes]]
+key = 5
+label = "生涯模式選單"
+
+[[scenes]]
+key = 6
+label = "Ultimate Team 選單"
+
+[[scenes]]
+key = 7
+label = "過場與重播"
+
+[[scenes]]
+key = 8
+label = "閒置觀察"

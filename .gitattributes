@@ -1,0 +1,4 @@
+# 原始碼一律 LF，讓各平台取得相同內容；PowerShell 5.1 腳本用 CRLF
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.exe binary

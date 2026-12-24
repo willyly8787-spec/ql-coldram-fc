@@ -1,0 +1,31 @@
+# 尚未在 GitHub 上實際執行過。代管的 windows-latest 是 Windows Server，
+# 核心與 Windows 11 同系列但沒有 GPU，不能取代 Windows 11 實機驗證。
+name: ci
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: ./scripts/build-windows.ps1 -SkipSelftest
+        shell: pwsh
+      - run: ./dist/ql-coldram.exe doctor --etw --json doctor.json
+      # 已知負載驗證；任何一項未通過就讓工作失敗
+      - run: ./dist/ql-coldram.exe selftest --etw --out runs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ql-coldram-windows
+          path: |
+            dist/
+            doctor.json
+            runs/

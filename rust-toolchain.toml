@@ -1,0 +1,5 @@
+# 固定工具鏈版本，讓不同機器建出相同結果。
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
