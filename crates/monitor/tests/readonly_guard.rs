@@ -88,7 +88,7 @@ fn source_has_no_mutating_api() {
         }
     }
     let opens: usize = files.iter().map(|(_, t)| t.matches("OpenProcess(").count()).sum();
-    assert_eq!(opens, 2, "OpenProcess 只能出現在 win/process.rs 的兩處");
+    assert_eq!(opens, 1, "OpenProcess 只能出現在 win/process.rs 的一處");
 }
 
 /// 直接檢查編譯後的執行檔。匯入函式名稱以 ASCII 存在 PE 匯入表中。

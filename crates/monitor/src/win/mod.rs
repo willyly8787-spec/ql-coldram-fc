@@ -127,6 +127,7 @@ struct Counters {
 
 struct Target {
     pid: u32,
+    exe: String,
     process: Result<Process, Reason>,
     disk: Result<u32, Reason>,
     faults: Unwrap32,
@@ -198,7 +199,8 @@ impl Collector {
     /// 開始監測指定行程。`use_handle` 為 false 時完全不開啟該行程。
     pub fn attach(&mut self, title: &str, exe: &str, pid: u32, use_handle: bool, drive: &str) -> GameInfo {
         let process = if use_handle {
-            Process::open(pid)
+            // 開啟成功不代表權限完整，實際查詢一次才算數
+            Process::open(pid).and_then(|p| p.memory().map(|_| p))
         } else {
             Err(Reason::new(Code::NotEnabled, "使用 --no-handle，不開啟遊戲行程"))
         };
@@ -220,6 +222,7 @@ impl Collector {
         };
         self.target = Some(Target {
             pid,
+            exe: exe.into(),
             process,
             disk: located.map(|d| d.0),
             faults: Unwrap32::default(),
@@ -244,7 +247,8 @@ impl Collector {
             return !exited;
         }
         // 列舉失敗時不誤判為結束，等下一秒再確認
-        process::list().is_none_or(|l| l.iter().any(|e| e.pid == t.pid))
+        // 一併比對名稱，避免行程編號被其他程式重複使用
+        process::list().is_none_or(|l| l.iter().any(|e| e.pid == t.pid && e.exe.eq_ignore_ascii_case(&t.exe)))
     }
 
     pub fn sample(&mut self) -> Collected {
@@ -311,6 +315,8 @@ impl Collector {
             let dt = if std::mem::take(&mut t.fresh) { None } else { dt };
             match mem {
                 Ok(m) => {
+                    r.set(M::ChkPdhWs, pdh_ws);
+                    r.set(M::ChkPdhPrivateBytes, pdh_pb);
                     r.set(M::ProcWs, Ok(m.working_set as f64));
                     r.set(M::ProcPrivateBytes, Ok(m.private_bytes as f64));
                     r.set(
@@ -325,14 +331,16 @@ impl Collector {
                 Err(e) => {
                     // 備援也失敗時，把兩邊的原因都留下
                     let or = |x: Reading| x.map_err(|p| Reason::new(e.code, format!("{}；備援：{p}", e.detail)));
-                    r.set(M::ProcWs, or(pdh_ws.clone()));
-                    r.set(M::ProcPrivateBytes, or(pdh_pb.clone()));
+                    r.set(M::ProcWs, or(pdh_ws));
+                    r.set(M::ProcPrivateBytes, or(pdh_pb));
                     r.set(M::ProcPrivateWs, or(via(ProcField::PrivateWorkingSet)));
                     r.set(M::ProcPageFaults, or(via(ProcField::PageFaults)));
+                    // 主要數值已經來自 PDH，再拿 PDH 對照只會得到假的一致
+                    let same = Reason::new(Code::NotSupported, "主要數值已改用同一來源，無法對照");
+                    r.set(M::ChkPdhWs, Err(same.clone()));
+                    r.set(M::ChkPdhPrivateBytes, Err(same));
                 }
             }
-            r.set(M::ChkPdhWs, pdh_ws);
-            r.set(M::ChkPdhPrivateBytes, pdh_pb);
             r.set(M::ProcCpu, process_cpu_pct(cpu.and_then(|v| t.cpu.step(v, dt)), self.cpus));
             r.set(M::ProcRead, io.as_ref().map_err(Clone::clone).and_then(|v| t.read.step(v.0, dt)));
             r.set(M::ProcWrite, io.and_then(|v| t.write.step(v.1, dt)));

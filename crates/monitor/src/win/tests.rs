@@ -4,6 +4,10 @@ use super::*;
 use ql_coldram_core::metrics::M;
 use std::time::Duration;
 
+fn own_exe() -> String {
+    std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into_owned()
+}
+
 #[test]
 fn server_is_not_reported_as_windows_11() {
     assert_eq!(system::os_name(10, 0, 26100, true), "Windows Server");
@@ -57,7 +61,7 @@ fn working_set_follows_touched_memory() {
 #[test]
 fn cpu_usage_of_one_busy_thread() {
     let mut c = Collector::new(false);
-    c.attach("t", "self", std::process::id(), true, "");
+    c.attach("t", &own_exe(), std::process::id(), true, "");
     let first = c.sample().readings;
     assert_eq!(first.get(M::ProcCpu).as_ref().unwrap_err().code, Code::WarmingUp);
     let t = Instant::now();
@@ -73,10 +77,31 @@ fn cpu_usage_of_one_busy_thread() {
 #[test]
 fn no_handle_mode_never_opens_process() {
     let mut c = Collector::new(false);
-    let g = c.attach("t", "self", std::process::id(), false, "");
+    let g = c.attach("t", &own_exe(), std::process::id(), false, "");
     assert!(g.handle_access.starts_with("none"));
     assert!(c.target_alive());
-    assert!(c.sample().readings.get(M::ProcCpu).is_err());
+    let r = c.sample().readings;
+    assert!(r.get(M::ProcCpu).is_err());
+    // 兩邊同為 PDH 時不可提供對照值，否則會得到假的一致
+    assert_eq!(r.get(M::ChkPdhWs).as_ref().unwrap_err().code, Code::NotSupported);
+    assert_eq!(r.get(M::ChkPdhPrivateBytes).as_ref().unwrap_err().code, Code::NotSupported);
+
+    // 行程編號相同但名稱不同，代表編號已被其他程式使用
+    c.attach("t", "FC26.exe", std::process::id(), false, "");
+    assert!(!c.target_alive());
+}
+
+/// 模擬控制代碼缺少部分權限：不可誤判為執行中，也不可當成 0。
+#[test]
+fn stripped_handle_rights_are_detected() {
+    use windows_sys::Win32::System::Threading::*;
+    let me = std::process::id();
+    let no_wait = Process::open_with(me, PROCESS_QUERY_LIMITED_INFORMATION).unwrap();
+    assert_eq!(no_wait.exited(), None);
+    assert!(no_wait.memory().is_ok());
+    let no_query = Process::open_with(me, PROCESS_SYNCHRONIZE).unwrap();
+    assert_eq!(no_query.exited(), Some(false));
+    assert!(no_query.memory().is_err() && no_query.cpu_100ns().is_err());
 }
 
 #[test]

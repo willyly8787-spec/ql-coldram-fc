@@ -39,6 +39,8 @@ struct Active {
     pid: u32,
     /// Some 代表遊戲已結束，值為剩餘秒數
     post_left: Option<u32>,
+    /// 已提醒過的其他同名行程
+    twins: Vec<u32>,
 }
 
 pub fn run(o: cli::Monitor) -> Result<(), String> {
@@ -147,7 +149,23 @@ pub fn run(o: cli::Monitor) -> Result<(), String> {
                     )?;
                 }
                 println!("紀錄位置：{}", session.dir().display());
-                active = Some(Active { session, exe: e.exe, pid: e.pid, post_left: None });
+                active = Some(Active { session, exe: e.exe, pid: e.pid, post_left: None, twins: Vec::new() });
+            }
+        }
+        // 同名行程可能是啟動器，監測到錯的對象時數值看起來仍然正常，所以必須提醒
+        if n % STATUS_EVERY == 0 {
+            if let Some(a) = active.as_mut().filter(|a| a.post_left.is_none()) {
+                for e in process::list().unwrap_or_default() {
+                    if e.pid != a.pid && cfg.title_for_exe(&e.exe).is_some() && !a.twins.contains(&e.pid) {
+                        a.twins.push(e.pid);
+                        let message = format!(
+                            "另有 {}（PID {}）同時執行，目前監測的是 PID {}。請在工作管理員確認哪一個才是遊戲本體",
+                            e.exe, e.pid, a.pid
+                        );
+                        println!("注意：{message}");
+                        a.session.event(Instant::now(), EventKind::Warning { message })?;
+                    }
+                }
             }
         }
 

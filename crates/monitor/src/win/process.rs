@@ -75,28 +75,32 @@ pub struct Memory {
 
 pub struct Process {
     h: HANDLE,
-    can_wait: bool,
 }
 
 impl Process {
     pub fn open(pid: u32) -> Result<Process, Reason> {
+        Self::open_with(pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE)
+            .or_else(|_| Self::open_with(pid, PROCESS_QUERY_LIMITED_INFORMATION))
+    }
+
+    pub(super) fn open_with(pid: u32, access: PROCESS_ACCESS_RIGHTS) -> Result<Process, Reason> {
         // SAFETY: 無指標參數；回傳空值代表失敗。
-        let full = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid) };
-        if !full.is_null() {
-            return Ok(Process { h: full, can_wait: true });
-        }
-        // SAFETY: 同上。
-        let h = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        let h = unsafe { OpenProcess(access, 0, pid) };
         if h.is_null() {
             return Err(last_error("OpenProcess"));
         }
-        Ok(Process { h, can_wait: false })
+        Ok(Process { h })
     }
 
-    /// None 代表沒有等待權限，須改由行程清單判斷。
+    /// None 代表無法等待，須改由行程清單判斷。
+    /// 反作弊驅動可以讓開啟成功但移除部分權限，因此以實際呼叫結果為準，不以開啟時要求的權限為準。
     pub fn exited(&self) -> Option<bool> {
-        // SAFETY: h 有效且具有 SYNCHRONIZE。
-        self.can_wait.then(|| unsafe { WaitForSingleObject(self.h, 0) } == WAIT_OBJECT_0)
+        // SAFETY: h 有效；沒有 SYNCHRONIZE 時會回傳 WAIT_FAILED。
+        match unsafe { WaitForSingleObject(self.h, 0) } {
+            WAIT_OBJECT_0 => Some(true),
+            WAIT_TIMEOUT => Some(false),
+            _ => None,
+        }
     }
 
     pub fn memory(&self) -> Result<Memory, Reason> {
