@@ -11,7 +11,7 @@ QL-ColdRAM FC Research：FC26 / FC27 唯讀記憶體監測工具
 指令：
   monitor            等待遊戲啟動，每秒記錄一次，遊戲結束後產生報告
   doctor             檢查這台電腦能取得哪些指標
-  selftest           以已知負載驗證量測是否正確（約 50 秒）
+  selftest           以已知負載驗證量測是否正確（約 1 分鐘）
   report <資料夾>    由原始紀錄重新產生 run.json 與 report.html
   compare <資料夾>…  比較兩份以上的紀錄，第一份為基準
   metrics            列出所有指標的定義、來源與限制

@@ -95,7 +95,12 @@ pub fn assess(run: &Run) -> Quality {
 
     // 資料來源
     match run.meta.origin {
-        Origin::Live => add("origin", "資料來源", Status::Pass, "監測真實遊戲行程。".into()),
+        Origin::Live => add(
+            "origin",
+            "資料來源",
+            Status::Pass,
+            format!("即時監測 {}。工具只比對執行檔名稱，無法確認是不是遊戲本體。", run.meta.game.exe),
+        ),
         Origin::Selftest => add(
             "origin",
             "資料來源",

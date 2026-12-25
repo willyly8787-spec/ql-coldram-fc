@@ -55,6 +55,9 @@ pub fn run(etw: bool, json: Option<&Path>) -> Result<(), String> {
         }));
     }
     println!("\n{ok} / {} 項可取得", METRICS.len());
+    if let Some(n) = col.etw_total() {
+        println!("ETW 硬錯誤事件（全系統，這幾秒內）：{n} 筆");
+    }
     if let Some(p) = json {
         let j = serde_json::json!({"host": host, "game": game, "process_counter_object": col.process_object(), "metrics": rows});
         std::fs::write(p, serde_json::to_vec_pretty(&j).map_err(|e| e.to_string())?)

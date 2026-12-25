@@ -21,7 +21,7 @@ Wine 不支援 GPU、磁碟、記憶體壓縮等計數器，部分 API 還會回
 
 ```powershell
 .\ql-coldram.exe doctor      # 這台電腦能取得哪些指標
-.\ql-coldram.exe selftest    # 以已知負載驗證量測，約 50 秒
+.\ql-coldram.exe selftest    # 以已知負載驗證量測，約 1 分鐘
 .\ql-coldram.exe monitor --condition "基準" --tag game_version=填入版本
 ```
 

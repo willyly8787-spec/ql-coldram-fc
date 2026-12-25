@@ -3,6 +3,7 @@
 pub mod disk;
 pub mod etw;
 pub mod hotkey;
+pub mod mapped;
 pub mod pdh;
 pub mod process;
 pub mod system;

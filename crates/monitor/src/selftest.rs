@@ -30,6 +30,7 @@ const PHASES: &[(&str, &str, u32)] = &[
     ("cpu", "單執行緒滿載", 8),
     ("io", "寫入與讀回檔案", 6),
     ("free", "全部釋放", 6),
+    ("mapped", "讀回未快取的檔案", 7),
 ];
 
 /// 子行程本體。
@@ -68,6 +69,7 @@ pub fn workload(size_mb: u32) -> Result<(), String> {
             }
             "io" => io_load()?,
             "free" => mem = Vec::new(),
+            "mapped" => mapped_load()?,
             "exit" => break,
             _ => {}
         }
@@ -78,8 +80,19 @@ pub fn workload(size_mb: u32) -> Result<(), String> {
     Ok(())
 }
 
+fn temp_file(kind: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("ql-coldram-selftest-{}-{kind}.tmp", std::process::id()))
+}
+
+fn mapped_load() -> Result<(), String> {
+    let path = temp_file("mapped");
+    let r = win::mapped::fault_in_uncached(&path, IO_MB);
+    let _ = std::fs::remove_file(&path);
+    r.map_err(|e| format!("自我測試檔案對應失敗：{e}"))
+}
+
 fn io_load() -> Result<(), String> {
-    let path = std::env::temp_dir().join(format!("ql-coldram-selftest-{}.tmp", std::process::id()));
+    let path = temp_file("io");
     let r = (|| -> std::io::Result<()> {
         let chunk = vec![0xA5u8; MIB as usize];
         let mut f = std::fs::File::create(&path)?;
@@ -143,7 +156,8 @@ pub fn run(size_mb: u32, out: &Path, etw: bool) -> Result<bool, String> {
 
     let mut col = Collector::new(etw);
     let name = exe.file_name().map_or("ql-coldram.exe".into(), |n| n.to_string_lossy().into_owned());
-    let game = col.attach("selftest", &name, child.0.id(), true, "");
+    // 監測暫存檔所在的磁碟，才能用已知的讀寫量核對
+    let game = col.attach("selftest", &name, child.0.id(), true, &std::env::temp_dir().to_string_lossy());
     let start = timefmt::now_utc_ms();
     let offset = system::utc_offset_min();
     let t0 = Instant::now();
@@ -323,6 +337,81 @@ fn evaluate(d: &Data, need: f64, cpus: u32) -> Vec<Outcome> {
             measured: diff.map_or(UNAVAILABLE.into(), |p| format!("相差 {p:.3}%")),
         });
     }
+    out.extend(evaluate_mapped(d));
+    out
+}
+
+/// 硬錯誤與磁碟計數器。系統層級的數值含其他程式，所以只檢查下限。
+fn evaluate_mapped(d: &Data) -> Vec<Outcome> {
+    let size = IO_MB as f64 * MIB;
+    let pages = size / PAGE as f64;
+    // 一次硬錯誤可帶入多頁，以每次最多 2 MiB 估計下限
+    let min_faults = size / (2.0 * MIB);
+    let faults = total(d, "mapped", M::ProcHardFaults);
+    let input = total(d, "mapped", M::SysPagesInput);
+    let read = total(d, "mapped", M::DiskRead);
+    let write = total(d, "mapped", M::DiskWrite);
+    // 防毒軟體可能先把檔案讀進快取，此時沒有硬錯誤是正確的，不能算工具出錯
+    let loaded = faults.is_some_and(|v| v >= min_faults)
+        || input.is_some_and(|v| v >= pages * 0.9)
+        || read.is_some_and(|v| v >= size * 0.9);
+    let mut out = Vec::new();
+    let mut add = |id, title: &str, ok: Option<bool>, needs_load: bool, expected: String, got: Option<String>| {
+        let skip = needs_load && !loaded && got.is_some();
+        out.push(Outcome {
+            id,
+            title: title.into(),
+            passed: if skip { None } else { ok },
+            expected,
+            measured: match got {
+                None => UNAVAILABLE.into(),
+                Some(g) if skip => format!("{g}。檔案可能已在快取中，負載沒有成立"),
+                Some(g) => g,
+            },
+        });
+    };
+    add(
+        "hard_faults",
+        "遊戲硬錯誤次數（ETW）",
+        faults.map(|v| v >= min_faults && v <= pages * 1.05),
+        true,
+        format!("介於 {min_faults:.0} 與 {:.0} 次之間", pages * 1.05),
+        faults.map(|v| format!("{v:.0} 次")),
+    );
+    add(
+        "pages_input",
+        "分頁讀入（系統）",
+        input.map(|v| v >= pages * 0.9),
+        true,
+        format!("至少 {:.0} 頁", pages * 0.9),
+        input.map(|v| format!("{v:.0} 頁")),
+    );
+    add(
+        "disk_read",
+        "磁碟讀取量",
+        read.map(|v| v >= size * 0.9),
+        true,
+        format!("至少 {:.0} MiB", size * 0.9 / MIB),
+        read.map(|v| format!("{:.1} MiB", v / MIB)),
+    );
+    add(
+        "disk_write",
+        "磁碟寫入量",
+        write.map(|v| v >= size * 0.9),
+        false,
+        format!("至少 {:.0} MiB", size * 0.9 / MIB),
+        write.map(|v| format!("{:.1} MiB", v / MIB)),
+    );
+    let lat: Vec<f64> =
+        d.get("mapped").into_iter().flatten().filter_map(|(r, _)| r.value(M::DiskWriteLatency)).collect();
+    add(
+        "disk_latency",
+        "磁碟寫入延遲（只檢查合理範圍）",
+        (!lat.is_empty()).then(|| lat.iter().all(|v| *v > 0.0 && *v < 5000.0)),
+        false,
+        "有寫入時可取得，且介於 0 與 5000 ms 之間".into(),
+        stats::median(&lat).map(|v| format!("{} 筆，中位數 {v:.2} ms", lat.len())),
+    );
     out
 }
 
@@ -339,5 +428,22 @@ mod tests {
         }
         let r = evaluate(&d, 512.0 * MIB, 16);
         assert!(r.iter().all(|o| o.passed.is_none() && o.measured == UNAVAILABLE));
+    }
+
+    #[test]
+    fn mapped_checks_separate_tool_errors_from_missing_load() {
+        let run = |faults: f64, input: f64, read_mib: f64| {
+            let mut r = Readings::all_unavailable(Code::CounterMissing.into());
+            r.set(M::ProcHardFaults, Ok(faults));
+            r.set(M::SysPagesInput, Ok(input));
+            r.set(M::DiskRead, Ok(read_mib * MIB));
+            let d: Data = BTreeMap::from([("mapped", vec![(r, 1.0)])]);
+            evaluate_mapped(&d).iter().take(3).map(|o| o.passed).collect::<Vec<_>>()
+        };
+        assert_eq!(run(1000.0, 16384.0, 64.0), [Some(true); 3]);
+        // 磁碟確實讀取了，但沒有收到事件：工具有問題
+        assert_eq!(run(0.0, 16384.0, 64.0), [Some(false), Some(true), Some(true)]);
+        // 三者都沒有：檔案已在快取，不能判定
+        assert_eq!(run(0.0, 0.0, 0.0), [None; 3]);
     }
 }
