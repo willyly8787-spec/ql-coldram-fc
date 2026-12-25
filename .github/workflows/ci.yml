@@ -41,10 +41,14 @@ jobs:
           - { name: selftest-3, run: ./dist/ql-coldram.exe selftest --etw --out runs }
           - { name: flow, run: ./scripts/test-flow-windows.ps1 }
           - { name: flow-no-handle, run: ./scripts/test-flow-windows.ps1 -NoHandle }
+          # 儲存庫中的 dist/ql-coldram.exe 由 Linux 交叉編譯，也要實際執行過
+          - { name: prebuilt-selftest, prebuilt: true, run: ./dist/ql-coldram.exe selftest --etw --out runs }
+          - { name: prebuilt-flow, prebuilt: true, run: ./scripts/test-flow-windows.ps1 }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
+        if: ${{ !matrix.prebuilt }}
         with:
           name: ql-coldram-windows
           path: dist

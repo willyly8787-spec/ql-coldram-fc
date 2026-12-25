@@ -11,11 +11,12 @@ v0.1 只負責量測，並驗證量測是否可信。它不回收記憶體，也
 | 項目 | 狀態 |
 |---|---|
 | 核心分析邏輯（統計、分段、報告、比較） | 已測試，32 項自動測試通過 |
-| Windows 採集層 | 可編譯，在 Wine 9.0 上 17 項測試通過，流程可走完 |
-| Windows 11 實機準確度 | **尚未驗證** |
+| Windows 採集層 | 在 Windows Server 2025 上，自我測試 19 項與完整流程測試通過 |
+| Windows 11 實機準確度 | **尚未驗證**。上面的 Server 與 Windows 11 24H2 組建編號相同（26100），但不能取代實機 |
+| GPU 與 Memory Compression | **尚未驗證**，測試主機沒有 GPU，也沒有 Memory Compression 行程 |
 | FC26、FC27 實測 | **尚未進行**，本專案目前沒有任何遊戲數據 |
 
-Wine 不支援 GPU、磁碟、記憶體壓縮等計數器，部分 API 還會回報成功但數值固定為 0。請先在 Windows 11 執行 `selftest`，全部通過後再開始記錄遊戲。
+每次更新程式，GitHub Actions 都會在多台獨立的 Windows 主機上重跑這些測試。測試對象是本工具自己的已知負載，不是遊戲。請先在你的 Windows 11 執行 `selftest`，沒有「未通過」再開始記錄遊戲。
 
 ## 快速開始
 
@@ -42,7 +43,7 @@ Wine 不支援 GPU、磁碟、記憶體壓縮等計數器，部分 API 還會回
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ```
 
-這個腳本會依序測試、建置，再執行 `doctor` 與 `selftest`。目前只檢查過語法，還沒有在 Windows 上實際執行。
+這個腳本會依序測試、建置，再執行 `doctor` 與 `selftest`。
 
 在 Ubuntu 上交叉編譯，`dist/ql-coldram.exe` 就是這樣產生的：
 
@@ -66,7 +67,7 @@ scripts/build-linux-cross.sh
 crates/core      資料模型、統計、報告、比較；不含系統呼叫與 unsafe
 crates/monitor   命令列程式；src/win 是唯一呼叫 Windows API 的地方
 config           預設設定檔
-scripts          建置腳本
+scripts          建置、流程測試與紀錄摘要腳本
 docs             文件
 dist             已建置的執行檔與 SHA256
 ```
