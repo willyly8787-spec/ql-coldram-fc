@@ -12,20 +12,10 @@ $outPath = (Resolve-Path $Out).Path
 $fake = Join-Path $work 'FC26.exe'
 Copy-Item $exePath $fake
 $config = Join-Path $work 'flow.toml'
-@'
-[[games]]
-title = "FC26"
-exe = ["FC26.exe"]
-[monitor]
-pre_seconds = 4
-post_seconds = 4
-[[scenes]]
-key = 1
-label = "主選單"
-[[scenes]]
-key = 3
-label = "比賽中"
-'@ | ForEach-Object { [IO.File]::WriteAllText($config, $_, (New-Object Text.UTF8Encoding $false)) }
+# 沿用專案設定檔，只縮短遊戲前後的記錄時間
+$text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../config/coldram.toml'))
+$text = $text -replace '(?m)^pre_seconds = \d+', 'pre_seconds = 4' -replace '(?m)^post_seconds = \d+', 'post_seconds = 4'
+[IO.File]::WriteAllText($config, $text, (New-Object Text.UTF8Encoding $false))
 
 function Start-Piped([string]$File, [string]$Arguments) {
     $i = New-Object Diagnostics.ProcessStartInfo $File, $Arguments

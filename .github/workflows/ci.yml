@@ -1,7 +1,11 @@
 # 代管的 windows-latest 是 Windows Server，核心組建編號與 Windows 11 24H2 相同，
 # 但沒有 GPU、沒有遊戲，也沒有啟用記憶體壓縮，不能取代 Windows 11 實機驗證。
 name: ci
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
